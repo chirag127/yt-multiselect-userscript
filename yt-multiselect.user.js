@@ -8,9 +8,9 @@
 // @match        https://www.youtube.com/*
 // @icon         https://www.youtube.com/favicon.ico
 // @homepageURL  https://github.com/chirag127/yt-multiselect-userscript
-// @supportURL   https://github.com/chirag127/yt-multiselect-userscript/issues
-// @downloadURL  https://github.com/chirag127/yt-multiselect-userscript/raw/main/yt-multiselect.user.js
-// @updateURL    https://github.com/chirag127/yt-multiselect-userscript/raw/main/yt-multiselect.user.js
+// @supportURL  https://github.com/chirag127/yt-multiselect-userscript/issues
+// @downloadURL  https://raw.githubusercontent.com/chirag127/yt-multiselect-userscript/main/yt-multiselect.user.js
+// @updateURL  https://raw.githubusercontent.com/chirag127/yt-multiselect-userscript/main/yt-multiselect.user.js
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
