@@ -12,7 +12,17 @@ First read the shared **[userscript install guide](https://github.com/chirag127/
 Click **☑ Multiselect** (bottom-right) → pick an action (hover for titles):
 🔢 count · ⏳ Watch Later · ➕ playlist (paste ID/URL) · 🗑️ remove (playlist pages) · 📋 copy URLs · 💾 CSV · 🧾 JSON.
 
-Acts on **all** videos the page can return (follows API pagination), including Shorts. Uses your signed-in session; touches only your own account.
+Actions apply to your **selected** videos. Use **Select all loaded** to select the current cards, or **Load entire page** to scroll and load more first. Uses your signed-in session; touches only your own account.
+
+### Mark selected videos as Not interested
+
+1. Click **☑ Multiselect**, then tick videos or choose **Select all loaded**.
+2. Open **⋮ → Not interested in selected**.
+3. Review the available-video count and confirm (when confirmation is enabled).
+
+The script submits each recommendation's own **Not interested** feedback token with paced requests. It hides and deselects cards only after YouTube confirms that the feedback was processed. Failed, unconfirmed, and unresolved items stay selected; the final summary reports each count. Concurrent runs are blocked and navigation stops remaining requests.
+
+This works where YouTube supplies that action, typically Home recommendations. Videos on other surfaces may be unavailable. The resolver recognizes the exact English menu label or YouTube's `NOT_INTERESTED` icon; unknown localized menu variants are skipped. **Don't recommend channel** is a separate action and is never substituted. No feedback token is guessed from a video ID.
 
 ## Settings — in the script menu, never on the page
 

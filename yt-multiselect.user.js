@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Multiselect (API)
 // @namespace    https://github.com/chirag127
-// @version      3.7.0
+// @version      3.8.0
 // @description  Select videos with checkboxes on ANY YouTube page (search, playlist, subscriptions, channel, home) and bulk Save to Watch Later / playlist, queue, like, unlike, not interested, unsubscribe, hide watched, shift-range select, filter-select, export, copy, load entire page - powered by YouTube's InnerTube API. No per-video menu clicking.
 // @author       chirag127
 // @license      MIT
@@ -128,6 +128,99 @@
       status((on ? "Liking " : "Unliking ") + done + "/" + ids.length);
     }
     return done;
+  }
+
+  // Feedback tokens belong to the current recommendation, not merely its video ID.
+  // Read only that card's menu data; never manufacture tokens or reuse a channel-
+  // level "Don't recommend channel" action as a video-level dismissal.
+  function walkData(roots, visit) {
+    const stack = roots.slice(), seen = new WeakSet();
+    let budget = 12000;
+    while (stack.length && budget-- > 0) {
+      const node = stack.pop();
+      if (!node || typeof node !== "object" || seen.has(node)) continue;
+      seen.add(node);
+      visit(node);
+      for (const value of Object.values(node)) {
+        if (value && typeof value === "object") stack.push(value);
+      }
+    }
+  }
+  function notInterestedToken(card, videoId) {
+    const roots = [];
+    for (const el of [card, ...card.querySelectorAll("ytd-rich-grid-media,ytd-video-renderer,yt-lockup-view-model,button-view-model,ytd-menu-renderer")]) {
+      roots.push(el.data, el.__data?.data);
+    }
+    const tokens = new Set();
+    const text = (v) => typeof v === "string" ? v : v?.simpleText || v?.content || v?.runs?.map((r) => r.text || "").join("") || "";
+    walkData(roots, (node) => {
+      const item = node.menuServiceItemRenderer || node.listItemViewModel;
+      if (!item) return;
+      const label = text(item.text || item.title).trim();
+      const iconType = item.icon?.iconType || item.leadingImage?.icon?.iconType;
+      if (!/^not interested$/i.test(label) && iconType !== "NOT_INTERESTED") return;
+      const command = item.serviceEndpoint || item.rendererContext?.commandContext?.onTap?.innertubeCommand;
+      walkData([command], (endpoint) => {
+        const feedback = endpoint.feedbackEndpoint;
+        if (!feedback || typeof feedback.feedbackToken !== "string" || !feedback.feedbackToken) return;
+        if (typeof feedback.contentId === "string" && feedback.contentId !== videoId) return;
+        tokens.add(feedback.feedbackToken);
+      });
+    });
+    // Ambiguous menu data is not safe to send.
+    return tokens.size === 1 ? [...tokens][0] : null;
+  }
+  let feedbackBusy = false;
+  async function notInterestedVideos(ids) {
+    if (feedbackBusy) return status("Not interested is already running.");
+    feedbackBusy = true;
+    try {
+      const wanted = new Set(ids), byId = new Map();
+      for (const card of cards()) {
+        const id = cardVideoId(card);
+        if (!wanted.has(id)) continue;
+        if (!byId.has(id)) byId.set(id, []);
+        byId.get(id).push(card);
+      }
+      const plan = [], usedTokens = new Set();
+      for (const id of wanted) {
+        const rows = byId.get(id) || [];
+        const token = rows.map((card) => notInterestedToken(card, id)).find(Boolean);
+        if (token && !usedTokens.has(token)) { usedTokens.add(token); plan.push({ id, token, rows }); }
+      }
+      const unresolved = wanted.size - plan.length;
+      if (!plan.length) return status("No selected videos expose a Not interested action (" + unresolved + " unresolved). Try recommendations on Home.");
+      if (settings.confirm && !confirm('Mark ' + plan.length + ' selected video(s) as "Not interested"?'
+        + (unresolved ? "\n" + unresolved + " unavailable/unresolved video(s) will be skipped." : "")
+        + "\nThis updates your YouTube recommendations.")) return status("Cancelled.");
+      const page = location.href;
+      let done = 0, failed = 0, unconfirmed = 0, attempted = 0;
+      for (const entry of plan) {
+        if (location.href !== page) break;
+        // A SPA can recycle the same DOM node for a different recommendation.
+        const live = entry.rows.filter((card) => card.isConnected && cardVideoId(card) === entry.id);
+        if (!live.some((card) => notInterestedToken(card, entry.id) === entry.token)) { unconfirmed++; attempted++; continue; }
+        try {
+          const response = await IT.call("feedback", { feedbackTokens: [entry.token] });
+          const receipts = response?.feedbackResponses;
+          if (response?.error || (Array.isArray(receipts) && receipts.some((r) => r.isProcessed === false))) failed++;
+          else if (Array.isArray(receipts) && receipts.length === 1 && receipts[0].isProcessed === true) {
+            done++;
+            selected.delete(entry.id);
+            for (const card of live) {
+              if (cardVideoId(card) === entry.id) card.style.display = "none";
+            }
+          } else unconfirmed++;
+        } catch { failed++; }
+        attempted++;
+        refreshCbs();
+        status("Not interested " + attempted + "/" + plan.length + " · " + done + " confirmed");
+        if (attempted < plan.length) await sleep(jitter(300));
+      }
+      status("Not interested: " + done + " confirmed · " + failed + " failed · " + unconfirmed
+        + " unconfirmed · " + unresolved + " unresolved"
+        + (attempted < plan.length ? " · " + (plan.length - attempted) + " cancelled after navigation" : ""));
+    } finally { feedbackBusy = false; }
   }
 
   const channelOf = (card) => {
@@ -552,6 +645,7 @@
       const n = await likeVideos(ids, false);
       status("✅ Removed like from " + n + ".");
     }));
+    item("🚫", "Not interested in selected", () => withSel(notInterestedVideos));
     item("🔔", "Subscribe to channels of selected", () => withSel(async (ids) => {
       // Always resolve and report first: subscribing changes real account state,
       // so the user sees exactly which channels are affected before any write.
