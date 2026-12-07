@@ -49,3 +49,18 @@ path that removes videos.
 
 ## License
 [MIT](LICENSE) © 2026 chirag127
+
+## Development
+
+- Product: `yt-multiselect.user.js` (single file, no build, no deps).
+- Syntax check: `node --check yt-multiselect.user.js`.
+- Live test: install, open a search or playlist page, click **☑ Multiselect**, test writes on a throwaway playlist.
+
+## Project layout
+
+| Path | Purpose |
+|---|---|
+| `yt-multiselect.user.js` | The userscript |
+| `AGENTS.md` | Agent rules and API notes |
+| `okf/` | Knowledge bundle (architecture, commands, decisions) |
+| `LICENSE` | MIT |
